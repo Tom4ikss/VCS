@@ -403,6 +403,21 @@ impl Repository {
         Err(VcsError::CommitNotFound(a.clone()))
     }
 
+
+    // merge logic:
+    // current branch head commit - target - t
+    // merge branch head commit - source - s
+    // first common ancestor - a
+    // if file exists in s and/or a added to merge commit
+    // if file exists only in t and/or a  added to merge commit
+    // if file exists in s and t:
+    //      if exists in a:
+    //         t == s : added to merge commit
+    //         t == a ? s version added to merge commit : t version added to merge commit
+    //         a != t and a != s : s version added to merge commit
+    //      not exists in a: s version added to merge commit
+    // -> source commit are preferred over target
+
     fn merge_files(
         ancestor: &Commit,
         target: &Commit,
