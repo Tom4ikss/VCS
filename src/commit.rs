@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 use serde::{Serialize, Deserialize};
+use crate::utils::NormalizedPath;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileBlob {
     pub content: String,
@@ -12,11 +14,11 @@ pub struct Commit {
     pub message: String,
     pub parent: Option<String>,
     pub merge_parent: Option<String>,
-    pub files: HashMap<String, Rc<FileBlob>>,
+    pub files: HashMap<NormalizedPath, Rc<FileBlob>>,
 }
 
 impl Commit {
-    pub fn new(id: String, message: String, parent: Option<String>, merge_parent: Option<String>, files: HashMap<String, Rc<FileBlob>>) -> Self {
+    pub fn new(id: String, message: String, parent: Option<String>, merge_parent: Option<String>, files: HashMap<NormalizedPath, Rc<FileBlob>>) -> Self {
         Self { id, message, parent, merge_parent, files }
     }
 

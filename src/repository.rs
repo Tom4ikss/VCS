@@ -1,29 +1,36 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{PathBuf, Path};
 use std::fs;
-use std::io;
 use std::rc::Rc;
 use ptree::{TreeBuilder, print_tree};
 use serde::{Serialize, Deserialize};
 use log::{warn};
-use crate::branch::Branch;
+use crate::branch::{Branch};
 use crate::commit::{Commit, FileBlob};
+use crate::utils::{NormalizedPath};
+use crate::errors::{VcsError, VcsResult};
 
-#[derive(Debug)]
-#[allow(dead_code)]
-pub enum VcsError {
-    BranchNotFound(String),
-    CommitNotFound(String),
-    NoInitialCommit,
-    IoError(String),
-    SerializeError(String),
-    MergeError(String),
-    Unknown(String),
-}
 
-type VcsResult<T> = Result<T, VcsError>;
 
 type ChildrenMap = HashMap<String, Vec<String>>;
+
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RepoStatus {
+    pub modified: Vec<NormalizedPath>,
+    pub added: Vec<NormalizedPath>,
+    pub deleted: Vec<NormalizedPath>,
+}
+
+impl RepoStatus {
+    pub fn default() -> RepoStatus {
+        Self {
+            added: vec![],
+            deleted: vec![],
+            modified: vec![],
+        }
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Repository {
@@ -39,14 +46,12 @@ impl Repository {
     pub fn init(path: PathBuf) -> VcsResult<Self> {
 
         if !path.exists() {
-            fs::create_dir(&path)
-                .map_err(|e| VcsError::IoError(format!("Failed to create directory: {}", e)))?;
+            fs::create_dir(&path)?;
         }
 
         let vcs_dir = path.join(".vcs");
         if !vcs_dir.exists() {
-            fs::create_dir(&vcs_dir)
-                .map_err(|e| VcsError::IoError(format!("Failed to create directory: {}", e)))?;
+            fs::create_dir(&vcs_dir)?;
         }
 
 
@@ -71,25 +76,73 @@ impl Repository {
         let repo_file = vcs_dir.join("repo.json");
 
 
-        let json = serde_json::to_string_pretty(self).
-            map_err(|e| VcsError::MergeError(e.to_string()))?;
+        let json = serde_json::to_string_pretty(self)?;
 
-        fs::write(repo_file, json)
-            .map_err(|e| VcsError::IoError(e.to_string()))?;
+        fs::write(repo_file, json)?;
 
         Ok(())
     }
 
-    pub fn load(root: PathBuf) -> VcsResult<Repository> {
+    pub fn load(root: PathBuf) -> VcsResult<Self> {
         let repo_file = root.join(".vcs").join("repo.json");
 
-        let data = fs::read_to_string(repo_file)
-            .map_err(|e| VcsError::IoError(e.to_string()))?;
+        let data = fs::read_to_string(repo_file)?;
 
-        let repo = serde_json::from_str::<Repository>(&data)
-            .map_err(|e| VcsError::SerializeError(e.to_string()))?;
+        let repo = serde_json::from_str::<Self>(&data)?;
 
         Ok(repo)
+    }
+
+    pub fn get_commit(&self, commit_id: &String) -> VcsResult<&Commit> {
+        Ok(
+            self.commits
+            .get(commit_id)
+            .ok_or(VcsError::CommitNotFound(commit_id.clone()))?
+        )
+    }
+
+    pub fn get_branch(&self, branch_id: &String) -> VcsResult<&Branch> {
+        Ok(
+            self.branches
+                .get(branch_id)
+                .ok_or(VcsError::BranchNotFound(branch_id.clone()))?
+        )
+    }
+
+    pub fn status(&self) -> VcsResult<RepoStatus> {
+
+        let mut status = RepoStatus::default();
+
+        let head_branch = self.get_branch(&self.head)?;
+
+        let head_commit_id = head_branch.head
+            .as_ref()
+            .ok_or(VcsError::NoInitialCommit)?;
+
+        let head_commit = self.get_commit(&head_commit_id)?;
+
+        let commit_files = &head_commit.files;
+
+        let commit_paths = commit_files.keys().collect::<HashSet<_>>();
+
+        let fs_files = self.collect_files()?;
+        let fs_paths = fs_files.keys().collect::<HashSet<_>>();
+
+        for file_path in fs_paths.difference(&commit_paths) {
+            status.added.push((*file_path).clone());
+        }
+
+        for file_path in commit_paths.difference(&fs_paths) {
+            status.deleted.push((*file_path).clone());
+        }
+
+        for file_path in commit_paths.intersection(&fs_paths) {
+            if &commit_files[file_path].content != &fs_files[file_path] {
+                status.modified.push((*file_path).clone());
+            }
+        }
+
+        Ok(status)
     }
 
     pub(crate) fn build_children_map(&self) -> VcsResult<ChildrenMap> {
@@ -118,7 +171,7 @@ impl Repository {
 
         visited.insert(commit_id.to_string());
 
-        let commit = self.commits.get(commit_id).expect("Commit must exists");
+        let commit = self.get_commit(&commit_id.to_string()).expect("Commit must exists in build tree function");
 
         let label = if commit.merge_parent.is_some() {
             format!("{} (merged with source {})", commit.id, commit.merge_parent.clone().unwrap())
@@ -156,13 +209,12 @@ impl Repository {
         }
 
         let tree = builder.build();
-        print_tree(&tree)
-            .map_err(|e| VcsError::Unknown(e.to_string()))?;
+        print_tree(&tree)?;
 
         Ok(())
     }
 
-    pub fn load_or_init(root: PathBuf) -> VcsResult<Repository> {
+    pub fn load_or_init(root: PathBuf) -> VcsResult<Self> {
         let vcs_dir = root.join(".vcs");
 
         if vcs_dir.exists() {
@@ -172,12 +224,16 @@ impl Repository {
         }
     }
 
+    fn get_normalized_path(&self, path: &PathBuf) -> VcsResult<NormalizedPath> {
+        Ok(NormalizedPath::new(path.strip_prefix(&self.root)?))
+    }
+
     fn collect_files_recursively(
         &self,
         current_path: &Path,
         root_path: &Path,
-        files: &mut HashMap<String, String>
-    ) -> io::Result<()> {
+        files: &mut HashMap<NormalizedPath, String>
+    ) -> VcsResult<()> {
         for entry in fs::read_dir(current_path)? {
             let entry = entry?;
             let path = entry.path();
@@ -191,22 +247,15 @@ impl Repository {
             } else if path.is_file() {
                 let content = fs::read_to_string(&path)?;
 
-                let relative_path = path
-                    .strip_prefix(root_path)
-                    .unwrap()
-                    .to_string_lossy()
-                    .to_string();
-
-                files.insert(relative_path, content);
+                files.insert(self.get_normalized_path(&path)?, content);
             }
         }
         Ok(())
     }
 
-    pub fn collect_files(&self) -> VcsResult<HashMap<String, String>> {
+    pub fn collect_files(&self) -> VcsResult<HashMap<NormalizedPath, String>> {
         let mut files = HashMap::new();
-        self.collect_files_recursively(&self.root, &self.root, &mut files)
-            .map_err(|e| VcsError::MergeError(e.to_string()))?;
+        self.collect_files_recursively(&self.root, &self.root, &mut files)?;
         Ok(files)
     }
 
@@ -218,13 +267,12 @@ impl Repository {
 
     pub fn commit(&mut self, message: &str) -> VcsResult<String> {
 
-        let branch = self.branches.get(&self.head)
-            .ok_or(VcsError::CommitNotFound(self.head.clone()))?;
+        let branch = self.get_branch(&self.head)?;
 
         let parent = branch.head.clone();
 
 
-        let raw_files = self.collect_files()?;
+        let raw_files = self.collect_files()?; // !!! IMPORTANT !!! collect files returns normalized relative PathBuffs
 
         let mut files = HashMap::new();
 
@@ -241,7 +289,7 @@ impl Repository {
             if self.initial_commit.is_none() {
                 self.initial_commit = Some(id.clone());
             } else {
-                return Err(VcsError::Unknown("Must be unreachable".to_string()));
+                return Err(VcsError::Unknown("Unreachable code only initial commit has no parent".to_string()));
             }
         }
 
@@ -274,9 +322,8 @@ impl Repository {
     }
 
     fn clear_working_dir(&self) -> VcsResult<()> {
-        for entry in fs::read_dir(&self.root)
-            .map_err(|e| VcsError::IoError(e.to_string()))? {
-            let entry = entry.map_err(|e| VcsError::IoError(e.to_string()))?;
+        for entry in fs::read_dir(&self.root)? {
+            let entry = entry?;
             let path = entry.path();
 
             if path.file_name().map(|n| n == ".vcs").unwrap_or(false) {
@@ -284,41 +331,46 @@ impl Repository {
             }
 
             if path.is_dir() {
-                fs::remove_dir_all(path).map_err(|e| VcsError::IoError(e.to_string()))?;
+                fs::remove_dir_all(path)?;
             } else {
-                fs::remove_file(path).map_err(|e| VcsError::IoError(e.to_string()))?;
+                fs::remove_file(path)?;
             }
+        }
+        Ok(())
+    }
+
+    fn load_repo_state_from_commit(&self, commit: &Commit) -> VcsResult<()> {
+        for (relative_path, blob) in &commit.files {
+            let full_path = self.root.join(relative_path.clone().into_inner());
+
+            if let Some(parent) = full_path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+
+            fs::write(&full_path, &blob.content)?
         }
         Ok(())
     }
 
     pub fn checkout(&mut self, branch_name: &str) -> VcsResult<()> {
 
+        if self.head == branch_name {
+            return Err(VcsError::Unknown("can not checkout on current branch".to_string()))
+        }
+
         if self.initial_commit.is_none() {
             return Err(VcsError::NoInitialCommit);
         }
 
-        let branch = self.branches.get(branch_name)
-            .ok_or(VcsError::BranchNotFound(branch_name.to_string()))?;
+        let branch = self.get_branch(&branch_name.to_string())?;
 
         self.clear_working_dir()?;
 
         if let Some(commit_id) = &branch.head {
-            let commit = self.commits
-                .get(commit_id)
-                .ok_or(VcsError::CommitNotFound(commit_id.clone()))?;
 
-            for (relative_path, blob) in &commit.files {
-                let full_path = self.root.join(relative_path);
+            let commit = self.get_commit(&commit_id)?;
 
-                if let Some(parent) = full_path.parent() {
-                    fs::create_dir_all(parent)
-                        .map_err(|err| VcsError::IoError(err.to_string()))?;
-                }
-
-                fs::write(&full_path, &blob.content)
-                    .map_err(|err| VcsError::IoError(err.to_string()))?
-            }
+            self.load_repo_state_from_commit(commit)?;
         }
 
         self.head = branch_name.to_string();
@@ -355,7 +407,7 @@ impl Repository {
         ancestor: &Commit,
         target: &Commit,
         source: &Commit,
-    ) -> VcsResult<HashMap<String, Rc<FileBlob>>> {
+    ) -> VcsResult<HashMap<NormalizedPath, Rc<FileBlob>>> {
 
         let mut merged = HashMap::new();
 
@@ -386,13 +438,13 @@ impl Repository {
                     } else if a.content == s.content {
                         merged.insert(key.clone(), t.clone());
                     } else {
-                        warn!("[MERGE WARN]: File {} exists in both branches, target branch file will be replaced by source branch file", key.clone());
+                        warn!("[MERGE WARN]: File {} exists in both branches, target branch file will be replaced by source branch file", key.display());
                         merged.insert(key.clone(), s.clone());
                     }
                 }
                 (None, Some(t), Some(s)) => {
                     if t.content != s.content {
-                        warn!("[MERGE WARN]: File {} exists in both branches, target branch file will be replaced by source branch file", key.clone());
+                        warn!("[MERGE WARN]: File {} exists in both branches, target branch file will be replaced by source branch file", key.display());
                     }
                     merged.insert(key.clone(), s.clone());
                 }
@@ -418,11 +470,11 @@ impl Repository {
             return Err(VcsError::MergeError("Can not merge branch with itself".to_string()));
         }
 
-        let target_head = self.branches[&target_branch].head.clone()
-            .ok_or(VcsError::BranchNotFound(target_branch.clone()))?;
+        let target_head = self.get_branch(&target_branch)?.head.clone()
+            .ok_or(VcsError::NoInitialCommit)?;
 
-        let source_head = self.branches[source_branch].head.clone()
-            .ok_or(VcsError::BranchNotFound(source_branch.to_string()))?;
+        let source_head = self.get_branch(&source_branch.to_string())?.head.clone()
+            .ok_or(VcsError::NoInitialCommit)?;
 
         let ancestor_id = Self::find_common_ancestor(
             &self.commits,
@@ -433,8 +485,7 @@ impl Repository {
         // fast-forward
         if ancestor_id == target_head {
 
-            let source_head_commit = self.commits.get(source_head.as_str())
-                .ok_or(VcsError::CommitNotFound(source_head.clone()))?;
+            let source_head_commit = self.get_commit(&source_head)?;
 
             let id = format!("merge-c{}", self.commits.len() + 1);
 
@@ -446,16 +497,17 @@ impl Repository {
                 Some(source_head.clone()),
             );
 
+            self.load_repo_state_from_commit(&merge_commit)?;
+
             self.commits.insert(id.clone(), merge_commit);
             self.current_branch_mut()?.head = Some(id.clone());
 
-            self.checkout(&target_branch)?;
             return Ok(());
         }
 
-        let ancestor = self.commits.get(&ancestor_id).ok_or(VcsError::CommitNotFound(ancestor_id.clone()))?;
-        let target = self.commits.get(&target_head).ok_or(VcsError::CommitNotFound(target_head.clone()))?;
-        let source = self.commits.get(&source_head).ok_or(VcsError::CommitNotFound(source_head.clone()))?;
+        let ancestor = self.get_commit(&ancestor_id)?;
+        let target = self.get_commit(&target_head)?;
+        let source = self.get_commit(&source_head)?;
 
         let files = Self::merge_files(ancestor, target, source)?;
 
@@ -469,11 +521,11 @@ impl Repository {
             files,
         );
 
+        self.load_repo_state_from_commit(&commit)?;
+
         self.commits.insert(id.clone(), commit);
         self.current_branch_mut()?.head = Some(id.clone());
 
-
-        self.checkout(&target_branch)?; // !!!IMPORTANT!!! to load new commit in fs
 
         Ok(())
     }

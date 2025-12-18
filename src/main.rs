@@ -6,6 +6,8 @@ mod repository;
 mod branch;
 mod commit;
 mod tests;
+mod utils;
+mod errors;
 
 use repository::Repository;
 // предполагается, что Repository и VcsError уже импортированы
@@ -19,6 +21,7 @@ fn print_help() {
     println!("  vcs checkout <name>");
     println!("  vcs merge <branch>");
     println!("  vcs log");
+    println!("  vcs status");
 }
 
 fn main() {
@@ -162,6 +165,23 @@ fn main() {
                     println!("merged {} into current branch", args[2]);
                 }
                 Err(e) => eprintln!("merge error: {:?}", e),
+            }
+        }
+
+        "status" => {
+            let repo = match Repository::load(cwd) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("error: {:?}", e);
+                    return;
+                }
+            };
+
+            match repo.status() {
+                Ok(status) => {
+                    println!("repository status: added {:?}, deleted {:?}, modified {:?}", status.added, status.deleted, status.modified);
+                }
+                Err(e) => eprintln!("error: {:?}", e),
             }
         }
 

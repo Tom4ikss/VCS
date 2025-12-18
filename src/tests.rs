@@ -1,19 +1,22 @@
 #![cfg(test)]
 
+use std::path::PathBuf;
+use crate::utils::NormalizedPath;
 
 
+// !!! IMPORTANT !!! Repo storing Normalized !!! relative paths !!! not absolute
+// So use only rel paths in tests it doesn't affect any user experience
+fn get_normalized_path(path: impl Into<PathBuf>) -> NormalizedPath {
+    NormalizedPath::new(path)
+}
 
 pub mod repository_tests {
 
     use std::fs;
-    //use std::io;
+    use super::*;
     use std::path::PathBuf;
-    //use std::path::Path;
-    use std::collections::HashMap;
     use std::time::{SystemTime, UNIX_EPOCH};
     use crate::Repository;
-
-
 
     fn temp_repo_path() -> PathBuf {
         let nanos = SystemTime::now()
@@ -25,6 +28,8 @@ pub mod repository_tests {
         fs::create_dir_all(&path).unwrap();
         path
     }
+
+
 
     #[test]
     fn init_creates_repository_structure() {
@@ -93,48 +98,16 @@ pub mod repository_tests {
         create_file(&root.join("README.md"), "hello");
         create_file(&root.join("src/main.rs"), "fn main() {}");
 
-        let repo = Repository {
-            root: root.clone(),
-            branches: HashMap::new(),
-            head: "main".to_string(),
-            commits: HashMap::new(),
-            initial_commit: None,
-        };
+        let repo = Repository::init(root.clone()).unwrap();
 
         let files = repo.collect_files().expect("collect_files failed");
 
         assert_eq!(files.len(), 2);
-        assert!(files.contains_key("README.md"));
-        assert!(files.contains_key("src\\main.rs"));
+        assert!(files.contains_key(&get_normalized_path("README.md")));
+        assert!(files.contains_key(&get_normalized_path("src\\main.rs")));
 
-        assert_eq!(files["README.md"], "hello");
-        assert_eq!(files["src\\main.rs"], "fn main() {}");
-
-        fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn collect_files_returns_relative_paths() {
-        let root = temp_repo_path();
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).unwrap();
-
-        create_file(&root.join("dir/file.txt"), "data");
-
-        let repo = Repository {
-            root: root.clone(),
-            branches: HashMap::new(),
-            head: "main".to_string(),
-            commits: HashMap::new(),
-            initial_commit: None,
-        };
-
-        let files = repo.collect_files().unwrap();
-
-        assert!(files.contains_key("dir\\file.txt"));
-        for key in files.keys() {
-            assert!(!key.contains(root.to_string_lossy().as_ref()));
-        }
+        assert_eq!(files[&get_normalized_path("README.md")], "hello");
+        assert_eq!(files[&get_normalized_path("src\\main.rs")], "fn main() {}");
 
         fs::remove_dir_all(&root).unwrap();
     }
@@ -150,18 +123,12 @@ pub mod repository_tests {
 
         create_file(&root.join("file.txt"), "valid");
 
-        let repo = Repository {
-            root: root.clone(),
-            branches: HashMap::new(),
-            head: "main".to_string(),
-            commits: HashMap::new(),
-            initial_commit: None,
-        };
+        let repo =  Repository::init(root.clone()).unwrap();
 
         let files = repo.collect_files().unwrap();
 
         assert_eq!(files.len(), 1);
-        assert!(files.contains_key("file.txt"));
+        assert!(files.contains_key(&get_normalized_path("file.txt")));
 
         fs::remove_dir_all(&root).unwrap();
     }
@@ -185,7 +152,7 @@ pub mod repository_tests {
         assert_eq!(commit.message, "initial");
         assert_eq!(commit.files.len(), 1);
         assert_eq!(
-            commit.files.get("file.txt").unwrap().content,
+            commit.files.get(&get_normalized_path("file.txt")).unwrap().content,
             "hello"
         );
 
@@ -232,6 +199,9 @@ pub mod repository_tests {
         // создаём мусор
         fs::write(root.join("trash.txt"), "trash").unwrap();
         assert!(root.join("trash.txt").exists());
+
+        repo.branch("feature").unwrap();
+        repo.checkout("feature").unwrap();
 
         // checkout
         repo.checkout("main").unwrap();
@@ -403,7 +373,7 @@ pub mod commit_tests {
     use crate::commit::{Commit, FileBlob};
     use std::collections::HashMap;
     use std::rc::Rc;
-
+    use crate::tests::get_normalized_path;
 
     #[test]
     fn commit_creation() {
@@ -426,7 +396,7 @@ pub mod commit_tests {
     fn commit_with_files() {
         let mut files = HashMap::new();
         files.insert(
-            "file.txt".to_string(),
+            get_normalized_path("file.txt"),
             Rc::new(FileBlob { content: "Hello".to_string() }),
         );
 
@@ -439,8 +409,8 @@ pub mod commit_tests {
         );
 
         assert_eq!(commit.files.len(), 1);
-        assert!(commit.files.contains_key("file.txt"));
-        assert_eq!(commit.files["file.txt"].content, "Hello");
+        assert!(commit.files.contains_key(&get_normalized_path("file.txt")));
+        assert_eq!(commit.files[&get_normalized_path("file.txt")].content, "Hello");
     }
 
 }

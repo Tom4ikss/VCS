@@ -1,161 +1,30 @@
 {
   "root": "C:\\Users\\User\\RustroverProjects\\untitled1\\jkfhsddasd",
-  "head": "f-new",
+  "head": "main",
   "branches": {
     "main": {
       "name": "main",
-      "head": "main-c13"
-    },
-    "f1": {
-      "name": "f1",
-      "head": "f1-c7"
-    },
-    "f-new": {
-      "name": "f-new",
-      "head": "f-new-c10"
+      "head": "main-c1"
     }
   },
   "commits": {
-    "f1-c6": {
-      "id": "f1-c6",
-      "message": "f2",
-      "parent": "f1-c5",
-      "merge_parent": null,
-      "files": {
-        "dasdasd.rs": {
-          "content": ""
-        }
-      }
-    },
-    "merge-c11": {
-      "id": "merge-c11",
-      "message": "merge f-new",
-      "parent": "main-c4",
-      "merge_parent": "f-new-c10",
-      "files": {
-        "dasdasd.rs": {
-          "content": ""
-        }
-      }
-    },
-    "main-c12": {
-      "id": "main-c12",
-      "message": "mam",
-      "parent": "merge-c11",
-      "merge_parent": null,
-      "files": {
-        "dasdasd.rs": {
-          "content": ""
-        }
-      }
-    },
-    "f-new-c8": {
-      "id": "f-new-c8",
-      "message": "new1",
-      "parent": "f1-c7",
-      "merge_parent": null,
-      "files": {
-        "dasdasd.rs": {
-          "content": ""
-        }
-      }
-    },
-    "main-c3": {
-      "id": "main-c3",
-      "message": "m",
-      "parent": "main-c2",
-      "merge_parent": null,
-      "files": {
-        "dasdasd.rs": {
-          "content": ""
-        }
-      }
-    },
     "main-c1": {
       "id": "main-c1",
       "message": "init",
       "parent": null,
       "merge_parent": null,
       "files": {
-        "dasdasd.rs": {
+        "mtest.rs": {
+          "content": "something"
+        },
+        "qwedas.rs": {
           "content": ""
-        }
-      }
-    },
-    "f-new-c9": {
-      "id": "f-new-c9",
-      "message": "new2",
-      "parent": "f-new-c8",
-      "merge_parent": null,
-      "files": {
-        "dasdasd.rs": {
+        },
+        "huinya\\xd.rs": {
           "content": ""
-        }
-      }
-    },
-    "main-c13": {
-      "id": "main-c13",
-      "message": "m",
-      "parent": "main-c12",
-      "merge_parent": null,
-      "files": {
+        },
         "dasdasd.rs": {
-          "content": ""
-        }
-      }
-    },
-    "f-new-c10": {
-      "id": "f-new-c10",
-      "message": "new3",
-      "parent": "f-new-c9",
-      "merge_parent": null,
-      "files": {
-        "dasdasd.rs": {
-          "content": ""
-        }
-      }
-    },
-    "main-c2": {
-      "id": "main-c2",
-      "message": "m",
-      "parent": "main-c1",
-      "merge_parent": null,
-      "files": {
-        "dasdasd.rs": {
-          "content": ""
-        }
-      }
-    },
-    "f1-c7": {
-      "id": "f1-c7",
-      "message": "f3",
-      "parent": "f1-c6",
-      "merge_parent": null,
-      "files": {
-        "dasdasd.rs": {
-          "content": ""
-        }
-      }
-    },
-    "main-c4": {
-      "id": "main-c4",
-      "message": "m",
-      "parent": "main-c3",
-      "merge_parent": null,
-      "files": {
-        "dasdasd.rs": {
-          "content": ""
-        }
-      }
-    },
-    "f1-c5": {
-      "id": "f1-c5",
-      "message": "f1",
-      "parent": "main-c4",
-      "merge_parent": null,
-      "files": {
-        "dasdasd.rs": {
-          "content": ""
+          "content": "dasdasdasdaASdASd"
         }
       }
     }
