@@ -1,3 +1,4 @@
+use std::fmt::Display;
 use std::path::{Path, PathBuf, Component};
 use std::ops::Deref;
 use serde::{Deserialize, Serialize};
@@ -6,7 +7,6 @@ use serde::{Deserialize, Serialize};
 pub struct NormalizedPath(PathBuf);
 
 impl NormalizedPath {
-
 
     fn normalize_path<P: AsRef<Path>>(path: P) -> PathBuf {
         let mut result = PathBuf::new();
@@ -47,3 +47,8 @@ impl Deref for NormalizedPath {
     }
 }
 
+impl Display for NormalizedPath {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> Result<(), std::fmt::Error> {
+        write!(f, "{}", self.0.display())
+    }
+}

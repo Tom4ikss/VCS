@@ -1,16 +1,16 @@
 use std::env;
 use std::path::PathBuf;
 
-
 mod repository;
 mod branch;
 mod commit;
 mod tests;
 mod utils;
 mod errors;
+mod store;
 
 use repository::Repository;
-// предполагается, что Repository и VcsError уже импортированы
+
 
 fn print_help() {
     println!("Usage:");
